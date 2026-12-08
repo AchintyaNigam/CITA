@@ -1,0 +1,80 @@
+# ==========================================
+# CITA - Docker Compose Configuration
+# ==========================================
+
+services:
+
+  # ----------------------------------------
+  # 1. PostgreSQL Database Service
+  # ----------------------------------------
+
+  postgres:
+    image: postgres:18-alpine
+    container_name: cita-postgres
+    restart: unless-stopped
+
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+      CITA_DB_USER: ${CITA_DB_USER}
+      CITA_DB_PASSWORD: ${CITA_DB_PASSWORD}
+
+    volumes:
+      - postgres_data:/var/lib/postgresql
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+
+    ports:
+      - "127.0.0.1:5432:5432"
+      # limiting the port to the postgres local machine.
+
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # ----------------------------------------
+  # 2. n8n Workflow Automation Service
+  # ----------------------------------------
+
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:stable
+    container_name: cita-n8n
+    restart: unless-stopped
+
+    ports:
+      - "127.0.0.1:${N8N_PORT}:5678"
+
+    environment:
+      DB_TYPE: postgresdb
+      DB_POSTGRESDB_HOST: postgres
+      DB_POSTGRESDB_PORT: 5432
+      DB_POSTGRESDB_DATABASE: ${POSTGRES_DB}
+      DB_POSTGRESDB_USER: ${POSTGRES_USER}
+      DB_POSTGRESDB_PASSWORD: ${POSTGRES_PASSWORD}
+
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY}
+      N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS: "true"
+      N8N_RUNNERS_ENABLED: "true"
+      N8N_SECURE_COOKIE: "false"
+
+      GENERIC_TIMEZONE: Europe/Dublin
+      TZ: Europe/Dublin
+
+    volumes:
+      - n8n_data:/home/node/.n8n
+
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+# ==========================================
+# Persistent Docker Volumes
+# ==========================================
+
+volumes:
+  postgres_data:
+  n8n_data:
